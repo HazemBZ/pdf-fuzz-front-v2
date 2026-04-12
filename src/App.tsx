@@ -10,6 +10,12 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
@@ -41,6 +47,7 @@ export function App() {
   const [hasCustomSelection, setHasCustomSelection] = useState(false)
   const [draftQuery, setDraftQuery] = useState("")
   const [appliedQuery, setAppliedQuery] = useState("")
+  const [selectedHit, setSelectedHit] = useState<SearchHit | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
@@ -285,7 +292,11 @@ export function App() {
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {filteredHits.map((hit) => (
-                    <Card key={hit.id} className="overflow-hidden">
+                    <Card
+                      key={hit.id}
+                      className="cursor-pointer overflow-hidden transition-shadow hover:shadow-md"
+                      onClick={() => setSelectedHit(hit)}
+                    >
                       <img
                         src={hit.url}
                         alt={hit.label}
@@ -308,6 +319,23 @@ export function App() {
           </CardContent>
         </Card>
       </div>
+
+      <Dialog open={!!selectedHit} onOpenChange={(open) => !open && setSelectedHit(null)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="break-all">{selectedHit?.fileName}</DialogTitle>
+          </DialogHeader>
+          {selectedHit && (
+            <div className="overflow-hidden rounded-md border">
+              <img
+                src={selectedHit.url}
+                alt={selectedHit.label}
+                className="w-full object-contain"
+              />
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
