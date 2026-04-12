@@ -2,11 +2,20 @@ import { useMemo, useRef, useState } from "react"
 import { FolderOpen, FileUp } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
+import axios from "axios"
+import { useQuery } from "@tanstack/react-query"
+import { targetServer } from "./settings"
 
 type SearchHit = {
   id: string
@@ -16,33 +25,67 @@ type SearchHit = {
   url: string
 }
 
-const FILES = [
-  { id: "f-001", name: "invoice-2024.pdf" },
-  { id: "f-002", name: "contract-alpha.pdf" },
-  { id: "f-003", name: "manual-v2.pdf" },
-  { id: "f-004", name: "research-notes.pdf" },
-]
-
-const HITS: SearchHit[] = [
-  { id: "h-001", fileId: "f-001", fileName: "invoice-2024.pdf", label: "Total amount section", url: "https://picsum.photos/seed/invoice-total/600/400" },
-  { id: "h-002", fileId: "f-001", fileName: "invoice-2024.pdf", label: "Tax breakdown", url: "https://picsum.photos/seed/invoice-tax/600/400" },
-  { id: "h-003", fileId: "f-002", fileName: "contract-alpha.pdf", label: "Signature page", url: "https://picsum.photos/seed/contract-sign/600/400" },
-  { id: "h-004", fileId: "f-002", fileName: "contract-alpha.pdf", label: "Payment terms", url: "https://picsum.photos/seed/contract-terms/600/400" },
-  { id: "h-005", fileId: "f-003", fileName: "manual-v2.pdf", label: "Setup diagram", url: "https://picsum.photos/seed/manual-setup/600/400" },
-  { id: "h-006", fileId: "f-003", fileName: "manual-v2.pdf", label: "Troubleshooting table", url: "https://picsum.photos/seed/manual-troubleshoot/600/400" },
-  { id: "h-007", fileId: "f-004", fileName: "research-notes.pdf", label: "Experiment photo", url: "https://picsum.photos/seed/research-photo/600/400" },
-]
+type KeywordHitResponse = {
+  file: string
+  matchedFiles: string[]
+  matchedImages?: string[]
+  keyword: string
+}
 
 type FileEntry = { id: string; name: string }
+type FileMeta = { name: string; path: string }
 
 export function App() {
-  const [files, setFiles] = useState<FileEntry[]>(FILES)
-  const [selectedFileIds, setSelectedFileIds] = useState<string[]>(FILES.map((f) => f.id))
+  const [uploadedFiles, setUploadedFiles] = useState<FileEntry[]>([])
+  const [selectedFileIds, setSelectedFileIds] = useState<string[]>([])
+  const [hasCustomSelection, setHasCustomSelection] = useState(false)
   const [draftQuery, setDraftQuery] = useState("")
   const [appliedQuery, setAppliedQuery] = useState("")
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
+
+  const {
+    data: metas,
+    isLoading,
+    isFetching,
+  } = useQuery<FileMeta[]>({
+    queryKey: ["get-files-meta"],
+    queryFn: async () =>
+      axios
+        .get(`http://${targetServer}/api/fuzz/file/names`)
+        .then((resp) => resp.data),
+  })
+
+  const isLoadingMeta = isLoading || isFetching
+
+  const files = useMemo(() => {
+    const metaFiles: FileEntry[] = (metas ?? []).map((meta) => ({
+      id: meta.path,
+      name: meta.name,
+    }))
+
+    const seenIds = new Set(metaFiles.map((file) => file.id))
+    const uniqueUploaded = uploadedFiles.filter((file) => !seenIds.has(file.id))
+
+    return [...metaFiles, ...uniqueUploaded]
+  }, [metas, uploadedFiles])
+
+  const effectiveSelectedFileIds = hasCustomSelection
+    ? selectedFileIds
+    : files.map((file) => file.id)
+
+  const selectedFileNames = useMemo(() => {
+    const selectedIds = new Set(effectiveSelectedFileIds)
+    return new Set(
+      files.filter((file) => selectedIds.has(file.id)).map((file) => file.name)
+    )
+  }, [effectiveSelectedFileIds, files])
+
+  const selectedFilesForSearch = useMemo(
+    () => Array.from(selectedFileNames),
+    [selectedFileNames]
+  )
 
   const addFiles = (fileList: FileList | null) => {
     if (!fileList) return
@@ -50,34 +93,64 @@ export function App() {
       .filter((f) => f.name.endsWith(".pdf"))
       .map((f) => ({ id: `uploaded-${crypto.randomUUID()}`, name: f.name }))
     if (newEntries.length === 0) return
-    setFiles((prev) => {
-      const existingNames = new Set(prev.map((e) => e.name))
+    setUploadedFiles((prev) => {
+      const existingNames = new Set(files.map((e) => e.name))
       const unique = newEntries.filter((e) => !existingNames.has(e.name))
       return [...prev, ...unique]
     })
     setSelectedFileIds((prev) => [...prev, ...newEntries.map((e) => e.id)])
+    setHasCustomSelection(true)
   }
 
-  const filteredHits = useMemo(() => {
-    const q = appliedQuery.trim().toLowerCase()
-    return HITS.filter((hit) => {
-      const inSelectedFile = selectedFileIds.includes(hit.fileId)
-      const matchesQuery =
-        q.length === 0 ||
-        hit.label.toLowerCase().includes(q) ||
-        hit.fileName.toLowerCase().includes(q)
-      return inSelectedFile && matchesQuery
-    })
-  }, [appliedQuery, selectedFileIds])
+  const {
+    data: keywordHitsResponse,
+    isFetching: isFetchingHits,
+    isError: isHitsError,
+  } = useQuery<KeywordHitResponse[]>({
+    queryKey: ["keyword-hits", appliedQuery, selectedFilesForSearch],
+    enabled:
+      appliedQuery.trim().length > 0 && selectedFilesForSearch.length > 0,
+    queryFn: async () => {
+      const searchWord = appliedQuery.trim()
+      const response = await axios.post(
+        `http://${targetServer}/api/fuzz/image/by/keyword`,
+        { files: selectedFilesForSearch, keyword: searchWord }
+      )
+      return response.data
+    },
+  })
+
+  const filteredHits = useMemo<SearchHit[]>(() => {
+    const rows = keywordHitsResponse ?? []
+    return rows.flatMap((row, rowIndex) =>
+      (row.matchedFiles ?? row.matchedImages ?? []).map((imageName, imageIndex) => ({
+        id: `${row.file}-${row.keyword}-${rowIndex}-${imageIndex}`,
+        fileId: row.file,
+        fileName: row.file,
+        label: row.keyword,
+        url: `http://${targetServer}/api/fuzz/image/path/${encodeURIComponent(imageName)}`,
+      }))
+    )
+  }, [keywordHitsResponse])
 
   const toggleFile = (fileId: string, checked: boolean) => {
+    setHasCustomSelection(true)
     setSelectedFileIds((prev) =>
-      checked ? [...new Set([...prev, fileId])] : prev.filter((id) => id !== fileId),
+      checked
+        ? [...new Set([...prev, fileId])]
+        : prev.filter((id) => id !== fileId)
     )
   }
 
-  const selectAll = () => setSelectedFileIds(files.map((f) => f.id))
-  const clearAll = () => setSelectedFileIds([])
+  const selectAll = () => {
+    setHasCustomSelection(true)
+    setSelectedFileIds(files.map((f) => f.id))
+  }
+
+  const clearAll = () => {
+    setHasCustomSelection(true)
+    setSelectedFileIds([])
+  }
   const runSearch = () => setAppliedQuery(draftQuery)
 
   return (
@@ -140,15 +213,25 @@ export function App() {
                 placeholder="Search results..."
                 value={draftQuery}
                 onChange={(e) => setDraftQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    runSearch()
+                  }
+                }}
               />
               <Button onClick={runSearch}>Search</Button>
             </div>
             <Separator />
-            <ScrollArea className="flex-1 pr-3">
+            <ScrollArea className="flex-1 pr-3 max-h-[60vh] overflow-y-auto scrollbar scrollbar-thumb-rounded scrollbar-thumb-muted/70 scrollbar-track-transparent">
+              {isLoadingMeta ? (
+                <div className="text-sm text-muted-foreground">Loading files...</div>
+              ) : null}
               <div className="space-y-2">
                 {files.map((file) => {
-                  const checked = selectedFileIds.includes(file.id)
-                  const count = HITS.filter((h) => h.fileId === file.id).length
+                  const checked = effectiveSelectedFileIds.includes(file.id)
+                  const count = filteredHits.filter(
+                    (hit) => hit.fileName === file.name
+                  ).length
 
                   return (
                     <label
@@ -158,9 +241,11 @@ export function App() {
                       <div className="flex items-start gap-2">
                         <Checkbox
                           checked={checked}
-                          onCheckedChange={(v) => toggleFile(file.id, Boolean(v))}
+                          onCheckedChange={(v) =>
+                            toggleFile(file.id, Boolean(v))
+                          }
                         />
-                        <span className="break-all text-sm">{file.name}</span>
+                        <span className="text-sm break-all">{file.name}</span>
                       </div>
                       <Badge variant="secondary">{count}</Badge>
                     </label>
@@ -181,28 +266,44 @@ export function App() {
 
           <CardContent className="flex min-h-0 flex-1 flex-col p-0">
             <ScrollArea className="h-full px-6 py-4">
-            {filteredHits.length === 0 ? (
-              <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
-                No matches for selected files/query.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {filteredHits.map((hit) => (
-                  <Card key={hit.id} className="overflow-hidden">
-                    <img
-                      src={hit.url}
-                      alt={hit.label}
-                      className="h-44 w-full object-cover"
-                      loading="lazy"
-                    />
-                    <CardFooter className="flex-col items-start gap-1 p-3">
-                      <p className="line-clamp-1 text-sm font-medium">{hit.label}</p>
-                      <p className="line-clamp-1 text-xs text-muted-foreground">{hit.fileName}</p>
-                    </CardFooter>
-                  </Card>
-                ))}
-              </div>
-            )}
+              {isFetchingHits ? (
+                <div className="mb-4 rounded-md border p-3 text-sm text-muted-foreground">
+                  Searching...
+                </div>
+              ) : null}
+              {isHitsError ? (
+                <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+                  Search request failed. Please try again.
+                </div>
+              ) : null}
+              {filteredHits.length === 0 ? (
+                <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
+                  {appliedQuery.trim().length === 0
+                    ? "Enter a keyword and run search."
+                    : "No matches for selected files/query."}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {filteredHits.map((hit) => (
+                    <Card key={hit.id} className="overflow-hidden">
+                      <img
+                        src={hit.url}
+                        alt={hit.label}
+                        className="h-44 w-full object-cover"
+                        loading="lazy"
+                      />
+                      <CardFooter className="flex-col items-start gap-1 p-3">
+                        <p className="line-clamp-1 text-sm font-medium">
+                          {hit.label}
+                        </p>
+                        <p className="line-clamp-1 text-xs text-muted-foreground">
+                          {hit.fileName}
+                        </p>
+                      </CardFooter>
+                    </Card>
+                  ))}
+                </div>
+              )}
             </ScrollArea>
           </CardContent>
         </Card>
