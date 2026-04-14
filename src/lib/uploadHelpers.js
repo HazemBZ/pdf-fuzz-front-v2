@@ -1,6 +1,6 @@
 import axios from "axios";
 import pLimit from "p-limit";
-import { targetServer } from "settings";
+import { targetServer } from "../settings";
 import sparkMd5 from "spark-md5";
 
 /*
