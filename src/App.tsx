@@ -20,8 +20,9 @@ import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import axios from "axios"
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { targetServer } from "./settings"
+import { chunkUploadFiles, filterNonUploaded } from "@/lib/uploadHelpers"
 
 type SearchHit = {
   id: string
@@ -38,19 +39,20 @@ type KeywordHitResponse = {
   keyword: string
 }
 
-type FileEntry = { id: string; name: string }
 type FileMeta = { name: string; path: string }
 
 export function App() {
-  const [uploadedFiles, setUploadedFiles] = useState<FileEntry[]>([])
   const [selectedFileIds, setSelectedFileIds] = useState<string[]>([])
   const [hasCustomSelection, setHasCustomSelection] = useState(false)
   const [draftQuery, setDraftQuery] = useState("")
   const [appliedQuery, setAppliedQuery] = useState("")
   const [selectedHit, setSelectedHit] = useState<SearchHit | null>(null)
+  const [uploadTotalFiles, setUploadTotalFiles] = useState(0)
+  const [uploadCompletedFiles, setUploadCompletedFiles] = useState(0)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
+  const queryClient = useQueryClient()
 
   const {
     data: metas,
@@ -67,16 +69,11 @@ export function App() {
   const isLoadingMeta = isLoading || isFetching
 
   const files = useMemo(() => {
-    const metaFiles: FileEntry[] = (metas ?? []).map((meta) => ({
+    return (metas ?? []).map((meta) => ({
       id: meta.path,
       name: meta.name,
     }))
-
-    const seenIds = new Set(metaFiles.map((file) => file.id))
-    const uniqueUploaded = uploadedFiles.filter((file) => !seenIds.has(file.id))
-
-    return [...metaFiles, ...uniqueUploaded]
-  }, [metas, uploadedFiles])
+  }, [metas])
 
   const effectiveSelectedFileIds = hasCustomSelection
     ? selectedFileIds
@@ -94,19 +91,47 @@ export function App() {
     [selectedFileNames]
   )
 
-  const addFiles = (fileList: FileList | null) => {
+  const uploadMutation = useMutation({
+    mutationFn: async (fileList: FileList) => {
+      const pdfFiles = Array.from(fileList).filter((file) =>
+        file.name.toLowerCase().endsWith(".pdf")
+      )
+
+      if (pdfFiles.length === 0) {
+        setUploadTotalFiles(0)
+        setUploadCompletedFiles(0)
+        return
+      }
+
+      const [filteredFiles, hashes] = await filterNonUploaded(pdfFiles)
+      setUploadTotalFiles(filteredFiles.length)
+      setUploadCompletedFiles(0)
+
+      if (filteredFiles.length === 0) {
+        return
+      }
+
+      await new Promise<void>((resolve, reject) => {
+        chunkUploadFiles(
+          [filteredFiles, hashes],
+          () => {
+            setUploadCompletedFiles((prev) => prev + 1)
+          },
+          () => {
+            resolve()
+          }
+        ).catch((error: unknown) => reject(error))
+      })
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["get-files-meta"] })
+      await queryClient.refetchQueries({ queryKey: ["get-files-meta"] })
+    },
+  })
+
+  const handleUploadChange = (fileList: FileList | null) => {
     if (!fileList) return
-    const newEntries: FileEntry[] = Array.from(fileList)
-      .filter((f) => f.name.endsWith(".pdf"))
-      .map((f) => ({ id: `uploaded-${crypto.randomUUID()}`, name: f.name }))
-    if (newEntries.length === 0) return
-    setUploadedFiles((prev) => {
-      const existingNames = new Set(files.map((e) => e.name))
-      const unique = newEntries.filter((e) => !existingNames.has(e.name))
-      return [...prev, ...unique]
-    })
-    setSelectedFileIds((prev) => [...prev, ...newEntries.map((e) => e.id)])
-    setHasCustomSelection(true)
+    uploadMutation.mutate(fileList)
   }
 
   const {
@@ -158,6 +183,13 @@ export function App() {
     setHasCustomSelection(true)
     setSelectedFileIds([])
   }
+
+  const isUploading = uploadMutation.isPending
+  const uploadProgressPercent =
+    uploadTotalFiles > 0
+      ? Math.round((uploadCompletedFiles / uploadTotalFiles) * 100)
+      : 0
+
   const runSearch = () => setAppliedQuery(draftQuery)
 
   return (
@@ -190,7 +222,10 @@ export function App() {
                   accept=".pdf"
                   multiple
                   className="hidden"
-                  onChange={(e) => addFiles(e.target.files)}
+                  onChange={(e) => {
+                    handleUploadChange(e.target.files)
+                    e.currentTarget.value = ""
+                  }}
                 />
                 <input
                   ref={folderInputRef}
@@ -200,10 +235,28 @@ export function App() {
                   className="hidden"
                   // @ts-expect-error – webkitdirectory is not in React's types
                   webkitdirectory=""
-                  onChange={(e) => addFiles(e.target.files)}
+                  onChange={(e) => {
+                    handleUploadChange(e.target.files)
+                    e.currentTarget.value = ""
+                  }}
                 />
               </div>
             </div>
+            {isUploading ? (
+              <div className="mt-2 text-xs text-muted-foreground">
+                Uploading {uploadCompletedFiles}/{uploadTotalFiles} ({uploadProgressPercent}%)
+              </div>
+            ) : null}
+            {uploadMutation.isSuccess && uploadTotalFiles > 0 ? (
+              <div className="mt-2 text-xs text-emerald-600 dark:text-emerald-400">
+                Finished uploading {uploadTotalFiles} file{uploadTotalFiles > 1 ? "s" : ""}.
+              </div>
+            ) : null}
+            {uploadMutation.isError ? (
+              <div className="mt-2 text-xs text-destructive">
+                Upload failed. Please try again.
+              </div>
+            ) : null}
             <div className="mt-2 flex gap-2">
               <Button variant="secondary" size="sm" onClick={selectAll}>
                 Select all
@@ -321,7 +374,7 @@ export function App() {
       </div>
 
       <Dialog open={!!selectedHit} onOpenChange={(open) => !open && setSelectedHit(null)}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="w-[95vw] sm:max-w-xl">
           <DialogHeader>
             <DialogTitle className="break-all">{selectedHit?.fileName}</DialogTitle>
           </DialogHeader>
