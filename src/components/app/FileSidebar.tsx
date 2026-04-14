@@ -52,6 +52,8 @@ export function FileSidebar({
   isUploadSuccess,
   isUploadError,
 }: FileSidebarProps) {
+  const allSelected = effectiveSelectedFileIds.length === files.length
+
   return (
     <Card className="flex h-full w-full max-w-xs shrink-0 flex-col overflow-hidden">
       <CardHeader className="pb-3">
@@ -121,7 +123,7 @@ export function FileSidebar({
 
         <div className="mt-2 flex gap-2">
           <Button variant="secondary" size="sm" onClick={onSelectAll}>
-            Select all
+            {allSelected ? "Unselect all" : "Select all"}
           </Button>
           <Button variant="outline" size="sm" onClick={onClearAll}>
             Clear

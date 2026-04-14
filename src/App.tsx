@@ -73,16 +73,37 @@ export function App() {
     selectedFilesForSearch,
   })
 
+  const filteredHitsBySelection = useMemo(() => {
+    const selected = selectedFileNames
+    return filteredHits.filter((hit) => selected.has(hit.fileName))
+  }, [filteredHits, selectedFileNames])
+
   const toggleFile = (fileId: string, checked: boolean) => {
     setHasCustomSelection(true)
-    setSelectedFileIds((prev) =>
-      checked
-        ? [...new Set([...prev, fileId])]
-        : prev.filter((id) => id !== fileId)
-    )
+    setSelectedFileIds((prev) => {
+      // If the user hasn't made a custom selection yet, the effective
+      // selection was "all files". Use the full files list as the
+      // baseline when transitioning to a custom selection so that
+      // toggling a single checkbox behaves as expected.
+      const baseline = prev.length > 0 ? prev : files.map((f) => f.id)
+
+      if (checked) {
+        return [...new Set([...baseline, fileId])]
+      }
+
+      return baseline.filter((id) => id !== fileId)
+    })
   }
 
   const selectAll = () => {
+    // Toggle: if all files are currently selected -> clear selection,
+    // otherwise select all files.
+    if (effectiveSelectedFileIds.length === files.length) {
+      setHasCustomSelection(true)
+      setSelectedFileIds([])
+      return
+    }
+
     setHasCustomSelection(true)
     setSelectedFileIds(files.map((f) => f.id))
   }
@@ -120,7 +141,7 @@ export function App() {
         />
 
         <SearchResultsPanel
-          filteredHits={filteredHits}
+          filteredHits={filteredHitsBySelection}
           isFetchingHits={isFetchingHits}
           isHitsError={isHitsError}
           appliedQuery={appliedQuery}
