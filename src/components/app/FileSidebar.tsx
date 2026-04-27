@@ -150,7 +150,7 @@ export function FileSidebar({
 
         <Separator />
 
-        <ScrollArea className="scrollbar scrollbar-thumb-rounded scrollbar-thumb-muted/70 scrollbar-track-transparent max-h-[60vh] flex-1 overflow-y-auto pr-3">
+        <ScrollArea className="scrollbar scrollbar-thumb-rounded scrollbar-thumb-muted/70 scrollbar-track-transparent max-h-[69vh] flex-1 overflow-y-auto pr-3">
           <div className="space-y-2">
             {files.map((file) => {
               const checked = effectiveSelectedFileIds.includes(file.id)

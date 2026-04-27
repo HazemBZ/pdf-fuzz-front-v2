@@ -12,6 +12,7 @@ import {
 } from "@/components/app/hooks/useFileUpload"
 import { useKeywordHits } from "@/components/app/hooks/useKeywordHits"
 import { useFileStore } from "@/stores/fileStore"
+import { ModeToggle } from "@/components/ui/mode-toggle"
 
 export function App() {
   const [selectedFileIds, setSelectedFileIds] = useState<string[]>([])
@@ -130,6 +131,7 @@ export function App() {
 
   return (
     <div className="h-svh overflow-hidden p-4 md:p-6">
+      <div className="flex justify-end"><ModeToggle/></div>
       <div className="mx-auto flex h-full max-w-7xl gap-4">
         <FileSidebar
           files={files}
