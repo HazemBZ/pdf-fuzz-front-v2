@@ -1,4 +1,4 @@
-import { FolderOpen, FileUp } from "lucide-react"
+import { FolderOpen, FileUp, Loader2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -105,13 +105,15 @@ export function FileSidebar({
 
         {isUploading ? (
           <div className="mt-2 text-xs text-muted-foreground">
-            Uploading {uploadCompletedFiles}/{uploadTotalFiles} ({uploadProgressPercent}%)
+            Uploading {uploadCompletedFiles}/{uploadTotalFiles} (
+            {uploadProgressPercent}%)
           </div>
         ) : null}
 
         {isUploadSuccess && uploadTotalFiles > 0 ? (
           <div className="mt-2 text-xs text-emerald-600 dark:text-emerald-400">
-            Finished uploading {uploadTotalFiles} file{uploadTotalFiles > 1 ? "s" : ""}.
+            Finished uploading {uploadTotalFiles} file
+            {uploadTotalFiles > 1 ? "s" : ""}.
           </div>
         ) : null}
 
@@ -148,15 +150,13 @@ export function FileSidebar({
 
         <Separator />
 
-        <ScrollArea className="flex-1 pr-3 max-h-[60vh] overflow-y-auto scrollbar scrollbar-thumb-rounded scrollbar-thumb-muted/70 scrollbar-track-transparent">
-          {isLoadingMeta ? (
-            <div className="text-sm text-muted-foreground">Loading files...</div>
-          ) : null}
-
+        <ScrollArea className="scrollbar scrollbar-thumb-rounded scrollbar-thumb-muted/70 scrollbar-track-transparent max-h-[60vh] flex-1 overflow-y-auto pr-3">
           <div className="space-y-2">
             {files.map((file) => {
               const checked = effectiveSelectedFileIds.includes(file.id)
-              const count = filteredHits.filter((hit) => hit.fileName === file.name).length
+              const count = filteredHits.filter(
+                (hit) => hit.fileName === file.name
+              ).length
 
               return (
                 <label
@@ -166,8 +166,16 @@ export function FileSidebar({
                   <div className="flex items-start gap-2">
                     <Checkbox
                       checked={checked}
-                      onCheckedChange={(value) => onToggleFile(file.id, Boolean(value))}
+                      onCheckedChange={(value) =>
+                        onToggleFile(file.id, Boolean(value))
+                      }
                     />
+                    {file.status === "Processing" ? (
+                      <Loader2
+                        className="h-4 w-4 shrink-0 animate-spin text-indigo-600 dark:text-indigo-400"
+                        aria-label="Processing"
+                      />
+                    ) : null}
                     <span className="text-sm break-all">{file.name}</span>
                   </div>
                   <Badge variant="secondary">{count}</Badge>

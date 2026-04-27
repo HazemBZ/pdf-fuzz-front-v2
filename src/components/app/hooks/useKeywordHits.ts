@@ -36,6 +36,7 @@ export function useKeywordHits({
     return rows.flatMap((row, rowIndex) =>
       (row.matchedFiles ?? row.matchedImages ?? []).map((imageName, imageIndex) => ({
         id: `${row.file}-${row.keyword}-${rowIndex}-${imageIndex}`,
+        upload_id: row.upload_id,
         fileId: row.file,
         fileName: row.file,
         label: row.keyword,

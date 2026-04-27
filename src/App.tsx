@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import axios from "axios"
 import { useQuery } from "@tanstack/react-query"
 import { targetServer } from "./settings"
@@ -11,6 +11,7 @@ import {
   useFileUpload,
 } from "@/components/app/hooks/useFileUpload"
 import { useKeywordHits } from "@/components/app/hooks/useKeywordHits"
+import { useFileStore } from "@/stores/fileStore"
 
 export function App() {
   const [selectedFileIds, setSelectedFileIds] = useState<string[]>([])
@@ -41,14 +42,26 @@ export function App() {
       axios
         .get(`http://${targetServer}/api/fuzz/file/names`)
         .then((resp) => resp.data),
+    refetchInterval: 2000,
+    refetchIntervalInBackground: true,
   })
 
   const isLoadingMeta = isLoading || isFetching
+
+  const setStoreFiles = useFileStore(
+    (s: { setFiles: (files: FileMeta[]) => void }) => s.setFiles
+  )
+
+  useEffect(() => {
+    if (metas) setStoreFiles(metas)
+  }, [metas, setStoreFiles])
 
   const files = useMemo(() => {
     return (metas ?? []).map((meta) => ({
       id: meta.path,
       name: meta.name,
+      // path: meta.path,
+      status: meta.status,
     }))
   }, [metas])
 
@@ -149,7 +162,10 @@ export function App() {
         />
       </div>
 
-      <HitPreviewDialog selectedHit={selectedHit} onClose={() => setSelectedHit(null)} />
+      <HitPreviewDialog
+        selectedHit={selectedHit}
+        onClose={() => setSelectedHit(null)}
+      />
     </div>
   )
 }
