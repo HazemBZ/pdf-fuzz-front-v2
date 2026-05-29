@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import axios from "axios"
 import { useQuery } from "@tanstack/react-query"
-import { targetServer } from "./settings"
+import { apiBase } from "./settings"
 import { FileSidebar } from "@/components/app/FileSidebar"
 import { SearchResultsPanel } from "@/components/app/SearchResultsPanel"
 import { HitPreviewDialog } from "@/components/app/HitPreviewDialog"
@@ -41,7 +41,7 @@ export function App() {
     queryKey: FILES_META_QUERY_KEY,
     queryFn: async () =>
       axios
-        .get(`http://${targetServer}/api/fuzz/file/names`)
+        .get(`${apiBase}/api/fuzz/file/names`)
         .then((resp) => resp.data),
     refetchInterval: 2000,
     refetchIntervalInBackground: true,

@@ -1,6 +1,6 @@
 import { create } from "zustand"
 import axios from "axios"
-import { targetServer } from "@/settings"
+import { apiBase } from "@/settings"
 import type { FileMeta } from "@/components/app/types"
 
 
@@ -24,7 +24,7 @@ export const useFileStore = create<FileStore>((set) => ({
     set({ isLoading: true, error: null })
     try {
       const resp = await axios.get<FileMeta[]>(
-        `http://${targetServer}/api/fuzz/file/names`
+        `${apiBase}/api/fuzz/file/names`
       )
       const map = new Map<string, FileMeta>(
         resp.data.map((f) => [f.id, f])
