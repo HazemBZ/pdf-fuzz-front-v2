@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 import axios from "axios"
 import { useQuery } from "@tanstack/react-query"
-import { targetServer } from "@/settings"
+import { apiBase } from "@/settings"
 import type { KeywordHitResponse, SearchHit } from "@/components/app/types"
 
 type UseKeywordHitsParams = {
@@ -24,7 +24,7 @@ export function useKeywordHits({
     queryFn: async () => {
       const searchWord = appliedQuery.trim()
       const response = await axios.post(
-        `http://${targetServer}/api/fuzz/image/by/keyword`,
+        `${apiBase}/api/fuzz/image/by/keyword`,
         { files: selectedFilesForSearch, keyword: searchWord }
       )
       return response.data
@@ -40,7 +40,7 @@ export function useKeywordHits({
         fileId: row.file,
         fileName: row.file,
         label: row.keyword,
-        url: `http://${targetServer}/api/fuzz/image/path/${encodeURIComponent(imageName)}`,
+        url: `${apiBase}/api/fuzz/image/path/${encodeURIComponent(imageName)}`,
       }))
     )
   }, [keywordHitsResponse])

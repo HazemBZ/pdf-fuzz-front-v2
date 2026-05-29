@@ -5,7 +5,7 @@ ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 
 # Enable corepack to use pnpm
-RUN corepack enable
+RUN corepack enable && corepack prepare pnpm@9 --activate
 
 WORKDIR /app
 
