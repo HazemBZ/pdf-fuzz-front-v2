@@ -1,4 +1,4 @@
-import { FolderOpen, FileUp, Loader2 } from "lucide-react"
+import { FolderOpen, FileUp, Loader2, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -29,6 +29,9 @@ type FileSidebarProps = {
   uploadProgressPercent: number
   isUploadSuccess: boolean
   isUploadError: boolean
+  onDelete: () => void
+  isDeleting: boolean
+  deleteFeedback: string | null
 }
 
 export function FileSidebar({
@@ -51,11 +54,17 @@ export function FileSidebar({
   uploadProgressPercent,
   isUploadSuccess,
   isUploadError,
+  onDelete,
+  isDeleting,
+  deleteFeedback,
 }: FileSidebarProps) {
   const allSelected = effectiveSelectedFileIds.length === files.length
 
   return (
-    <Card className="flex h-full w-full max-w-xs shrink-0 flex-col overflow-hidden">
+    <Card
+      className="flex h-full w-full max-w-xs shrink-0 flex-col overflow-hidden"
+      aria-busy={isLoadingMeta}
+    >
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-base">Files</CardTitle>
@@ -131,6 +140,21 @@ export function FileSidebar({
             Clear
           </Button>
         </div>
+        <Button
+          className="mt-2 w-full"
+          variant="destructive"
+          size="sm"
+          disabled={effectiveSelectedFileIds.length === 0 || isDeleting}
+          onClick={onDelete}
+        >
+          <Trash2 className="h-4 w-4" />
+          {allSelected ? "Delete all" : "Delete selected"} ({effectiveSelectedFileIds.length})
+        </Button>
+        {deleteFeedback ? (
+          <div className="mt-2 text-xs text-destructive" role="alert">
+            {deleteFeedback}
+          </div>
+        ) : null}
       </CardHeader>
 
       <CardContent className="flex min-h-0 flex-1 flex-col space-y-3">

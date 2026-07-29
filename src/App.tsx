@@ -11,8 +11,10 @@ import {
   useFileUpload,
 } from "@/components/app/hooks/useFileUpload"
 import { useKeywordHits } from "@/components/app/hooks/useKeywordHits"
+import { useDeleteFiles } from "@/components/app/hooks/useDeleteFiles"
 import { useFileStore } from "@/stores/fileStore"
 import { ModeToggle } from "@/components/ui/mode-toggle"
+import { ConfirmDeleteDialog } from "@/components/app/ConfirmDeleteDialog"
 
 export function App() {
   const [selectedFileIds, setSelectedFileIds] = useState<string[]>([])
@@ -20,6 +22,8 @@ export function App() {
   const [draftQuery, setDraftQuery] = useState("")
   const [appliedQuery, setAppliedQuery] = useState("")
   const [selectedHit, setSelectedHit] = useState<SearchHit | null>(null)
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [deleteFeedback, setDeleteFeedback] = useState<string | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
@@ -32,6 +36,7 @@ export function App() {
     uploadProgressPercent,
     uploadTotalFiles,
   } = useFileUpload()
+  const { deleteFiles, isDeleting, isDeleteError } = useDeleteFiles()
 
   const {
     data: metas,
@@ -57,14 +62,11 @@ export function App() {
     if (metas) setStoreFiles(metas)
   }, [metas, setStoreFiles])
 
-  const files = useMemo(() => {
-    return (metas ?? []).map((meta) => ({
-      id: meta.path,
-      name: meta.name,
-      // path: meta.path,
-      status: meta.status,
-    }))
-  }, [metas])
+  const files = (metas ?? []).map((meta) => ({
+    id: meta.id,
+    name: meta.name,
+    status: meta.status,
+  }))
 
   const effectiveSelectedFileIds = hasCustomSelection
     ? selectedFileIds
@@ -127,6 +129,38 @@ export function App() {
     setSelectedFileIds([])
   }
 
+  const requestDelete = () => {
+    setDeleteFeedback(null)
+    setIsDeleteDialogOpen(true)
+  }
+
+  const confirmDelete = () => {
+    deleteFiles(effectiveSelectedFileIds, (response) => {
+      if (response.results.length === 0) {
+        setDeleteFeedback("No files were deleted. Please try again.")
+        return
+      }
+
+      const incompleteResults = response.results.filter(
+        (result) => result.status === "conflict" || result.status === "error"
+      )
+
+      if (incompleteResults.length > 0) {
+        setDeleteFeedback(
+          incompleteResults
+            .map((result) => result.error ?? `${result.upload_id} could not be deleted.`)
+            .join(" ")
+        )
+        return
+      }
+
+      setSelectedFileIds([])
+      setHasCustomSelection(false)
+      setDeleteFeedback(null)
+      setIsDeleteDialogOpen(false)
+    })
+  }
+
   const runSearch = () => setAppliedQuery(draftQuery)
 
   return (
@@ -153,6 +187,11 @@ export function App() {
           uploadProgressPercent={uploadProgressPercent}
           isUploadSuccess={isUploadSuccess}
           isUploadError={isUploadError}
+          onDelete={requestDelete}
+          isDeleting={isDeleting}
+          deleteFeedback={
+            isDeleteError ? "Delete request failed. Please try again." : deleteFeedback
+          }
         />
 
         <SearchResultsPanel
@@ -167,6 +206,13 @@ export function App() {
       <HitPreviewDialog
         selectedHit={selectedHit}
         onClose={() => setSelectedHit(null)}
+      />
+      <ConfirmDeleteDialog
+        open={isDeleteDialogOpen}
+        fileCount={effectiveSelectedFileIds.length}
+        isDeleting={isDeleting}
+        onOpenChange={setIsDeleteDialogOpen}
+        onConfirm={confirmDelete}
       />
     </div>
   )
